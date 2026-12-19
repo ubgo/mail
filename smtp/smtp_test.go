@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -221,5 +222,33 @@ func TestSend_BadMessageSendsNothing(t *testing.T) {
 	}
 	if len(srv.Messages()) != 0 {
 		t.Fatal("sent")
+	}
+}
+
+// TestConfig_Dial: the connection goes through Config.Dial (here a guard
+// that refuses every address), its error is the connect step's, and nothing
+// is sent; a Dial that connects carries the whole send, TLS on top.
+func TestConfig_Dial(t *testing.T) {
+	errRefused := errors.New("refused by the guard")
+	srv := smtptest.New(t, smtptest.Options{Security: smtptest.ImplicitTLS, Username: user, Password: pass})
+	s := sender(t, srv, func(c *smtp.Config) {
+		c.Security = smtp.ImplicitTLS
+		c.Dial = func(context.Context, string, string) (net.Conn, error) { return nil, errRefused }
+	})
+	e := asError(t, s.Send(context.Background(), message()))
+	if e.Stage != smtp.StageConnect || !errors.Is(e, errRefused) {
+		t.Fatalf("%+v", e)
+	}
+	var dialled string
+	s = sender(t, srv, func(c *smtp.Config) {
+		c.Security = smtp.ImplicitTLS
+		c.Dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			dialled = addr
+			var d net.Dialer
+			return d.DialContext(ctx, network, addr)
+		}
+	})
+	if err := s.Send(context.Background(), message()); err != nil || dialled != srv.Addr() || len(srv.Messages()) != 1 {
+		t.Fatalf("%v, dialled %q, %d messages", err, dialled, len(srv.Messages()))
 	}
 }
