@@ -1,0 +1,27 @@
+version: "3"
+
+tasks:
+  default:
+    desc: Show available tasks
+    cmds: [task --list]
+  check:
+    desc: "The gate on this machine: gofmt, vet and every test with the race detector (no network: smtptest is in process)"
+    cmds:
+      - test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - go vet ./...
+      - go test -race -count=1 ./...
+  test:
+    desc: Run every test
+    cmds: [go test ./...]
+  ci:
+    desc: Start the GitHub Actions gate on a pushed ref (REF, default main) and show its status once
+    cmds:
+      - gh workflow run test --ref {{.REF | default "main"}}
+      - 'sleep 5; gh run list --workflow test -L 3'
+  hooks:install:
+    desc: Activate the names guard (.githooks) for this clone
+    cmds:
+      - git config --local core.hooksPath .githooks
+  names:check:
+    desc: Refuse private names in tracked files and commit messages (scripts/check-names.sh)
+    cmds: [bash scripts/check-names.sh]

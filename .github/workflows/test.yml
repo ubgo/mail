@@ -1,0 +1,30 @@
+# The gate: gofmt, vet and every test with the race detector, on the exact
+# commit being merged or tagged. The tests need no network: the SMTP server
+# is smtptest, in the same process.
+#
+# Manual only: start it with `task ci REF=<branch>` or the "Run workflow"
+# button. To run on every push to main and every pull request, add
+# `push` and `pull_request` under `on:` (only with the owner's yes).
+
+name: test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: vet
+        run: go vet ./...
+      - name: test
+        run: go test -race -count=1 ./...
