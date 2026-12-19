@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.1 (2026-12-19)
+
+Use case: an app whose admin types the SMTP host in a settings page must not let that host point at the app's own network (a cloud's metadata address, a database on a private address). The app already has a guard that refuses such addresses after name resolution; the sender needs a way to connect through it.
+
+- `smtp.Config.Dial`: opens the TCP connection (nil is a `net.Dialer`); TLS, implicit or STARTTLS, runs on top, and the certificate is still checked for `Host`. A refused dial is a `connect` step error. Test: `TestConfig_Dial`.
+
 ## v0.1.0 (2026-12-19)
 
 Use case: an app that runs in its customer's own cloud sends its own mail (sign-in links, invitations, a test message from a settings page) through whatever provider that customer uses. Every provider offers SMTP, so one SMTP sender covers them all; what was missing was a small, safe one whose refusals a non-technical admin can read, and a way to test it without a mail account.

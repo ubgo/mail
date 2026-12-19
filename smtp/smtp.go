@@ -73,6 +73,12 @@ type Config struct {
 	// loopback address. It sends the password unprotected: only for a
 	// network you control.
 	AllowPlainText bool
+	// Dial opens the TCP connection; nil is a net.Dialer. Set it to route
+	// the connection through a guard (one that refuses private and
+	// cloud-metadata addresses when the host is typed by a user), a proxy,
+	// or a test's stand-in. TLS, implicit or STARTTLS, runs on top of what
+	// it returns, so the certificate is still checked for Host.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // The refusals of a configuration.
@@ -238,17 +244,22 @@ func (s *Sender) session(ctx context.Context, fn func(*smtp.Client) error) error
 	defer cancel()
 	addr := net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.cfg.Port))
 	tlsConf := s.tlsConfig()
-	var d net.Dialer
-	var conn net.Conn
-	var err error
+	dial := s.cfg.Dial
+	if dial == nil {
+		var d net.Dialer
+		dial = d.DialContext
+	}
+	conn, err := dial(ctx, "tcp", addr)
+	if err != nil {
+		return fail(StageConnect, ctxErr(ctx, err))
+	}
 	if s.cfg.Security == ImplicitTLS {
-		td := tls.Dialer{NetDialer: &d, Config: tlsConf}
-		conn, err = td.DialContext(ctx, "tcp", addr)
-		if err != nil {
-			return fail(dialStage(err), err)
+		tc := tls.Client(conn, tlsConf)
+		if err := tc.HandshakeContext(ctx); err != nil {
+			_ = conn.Close()
+			return fail(StageTLS, ctxErr(ctx, err))
 		}
-	} else if conn, err = d.DialContext(ctx, "tcp", addr); err != nil {
-		return fail(StageConnect, err)
+		conn = tc
 	}
 	// Every read and write stops at the deadline, and at once when the
 	// context ends.
@@ -308,17 +319,6 @@ func (s *Sender) tlsConfig() *tls.Config {
 		c.ServerName = s.cfg.Host
 	}
 	return c
-}
-
-// dialStage is where an implicit-TLS dial failed: the handshake or the
-// connection.
-func dialStage(err error) Stage {
-	var re tls.RecordHeaderError
-	var ce *tls.CertificateVerificationError
-	if errors.As(err, &re) || errors.As(err, &ce) || strings.Contains(err.Error(), "tls:") {
-		return StageTLS
-	}
-	return StageConnect
 }
 
 // ctxErr says the context ended (deadline or cancel) instead of the I/O

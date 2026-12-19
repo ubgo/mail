@@ -11,6 +11,7 @@
 | `Timeout` | Bounds one whole send or check; the context's deadline wins when sooner | 30 seconds (`smtp.DefaultTimeout`) |
 | `TLSConfig` | Used for the handshake (a private root, a client certificate) | the system's roots, `ServerName` = `Host`, TLS 1.2 or newer |
 | `LocalName` | The name sent with `EHLO` | `localhost` |
+| `Dial` | Opens the TCP connection: route it through a guard that refuses private and cloud-metadata addresses when a user types the host, a proxy, or a test stand-in; TLS runs on top | a `net.Dialer` |
 | `AllowPlainText` | Allows `Plain` to a host that is not this machine. It sends the password unprotected | off |
 
 ## Providers
